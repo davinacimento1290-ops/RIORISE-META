@@ -58,11 +58,11 @@ private fun RioriseApp(transactions: List<GoalTransaction>, onAdd: (Long, String
             containerColor = Ink,
             bottomBar = {
                 NavigationBar(containerColor = Panel) {
-                    listOf("Visão geral", "RIORISE", "Histórico").forEachIndexed { index, label ->
+                    listOf("Visão geral", "RIORISE", "Carreira", "Histórico").forEachIndexed { index, label ->
                         NavigationBarItem(
                             selected = tab == index,
                             onClick = { tab = index },
-                            icon = { Text(listOf("⌂", "◈", "▤")[index], fontSize = 20.sp, fontWeight = FontWeight.Bold) },
+                            icon = { Text(listOf("⌂", "◈", "★", "▤")[index], fontSize = 20.sp, fontWeight = FontWeight.Bold) },
                             label = { Text(label, fontSize = 11.sp) }
                         )
                     }
@@ -71,8 +71,9 @@ private fun RioriseApp(transactions: List<GoalTransaction>, onAdd: (Long, String
         ) { inset ->
             when (tab) {
                 0 -> OverviewScreen(progress, transactions.size, Modifier.padding(inset))
-                1 -> RioriseScreen(progress, onAdd, onSecret = { tab = 3 }, modifier = Modifier.padding(inset))
-                2 -> HistoryScreen(transactions, onDelete, Modifier.padding(inset))
+                1 -> RioriseScreen(progress, onAdd, onSecret = { tab = 4 }, modifier = Modifier.padding(inset))
+                2 -> CareerScreen(transactions, Modifier.padding(inset))
+                3 -> HistoryScreen(transactions, onDelete, Modifier.padding(inset))
                 else -> SecretScreen(transactions, Modifier.padding(inset))
             }
         }
@@ -140,6 +141,120 @@ private fun RioriseScreen(progress: ProgressCalculator.Progress, onAdd: (Long, S
     }
 }
 
+
+
+@Composable
+private fun CareerScreen(transactions: List<GoalTransaction>, modifier: Modifier = Modifier) {
+    val total = transactions.sumOf { it.amountCents }
+    val completedDays = total / ProgressCalculator.CENTS_PER_DAY
+    val activeDays = transactions.map { dayKey(it.createdAt) }.distinct().size
+    val xp = total / 10_000L + completedDays * 100L + activeDays * 25L
+    var level = 1
+    var remainingXp = xp
+    var nextLevelXp = 250L
+    while (level < 100 && remainingXp >= nextLevelXp) {
+        remainingXp -= nextLevelXp
+        level++
+        nextLevelXp = 250L + (level - 1L) * 100L
+    }
+    if (level == 100) remainingXp = 0L
+    val today = dayKey(System.currentTimeMillis())
+    val todayTransactions = transactions.filter { dayKey(it.createdAt) == today }
+    val todayTotal = todayTransactions.sumOf { it.amountCents }
+    val todayCount = todayTransactions.size
+    val achievements = listOf(
+        CareerAchievement("Primeiro passo", "Registre seu primeiro valor.", transactions.isNotEmpty()),
+        CareerAchievement("Ritmo iniciado", "Complete seu primeiro dia de R$ 4.000.", completedDays >= 1),
+        CareerAchievement("Dez mil", "Acumule R$ 10.000.", total >= 1_000_000L),
+        CareerAchievement("Meio caminho", "Acumule R$ 50.000.", total >= 5_000_000L),
+        CareerAchievement("Seis dígitos", "Acumule R$ 100.000.", total >= 10_000_000L),
+        CareerAchievement("Lenda RIORISE", "Alcance os R$ 360.000.", total >= 36_000_000L),
+        CareerAchievement("Semana ativa", "Registre valores em 7 dias diferentes.", activeDays >= 7),
+        CareerAchievement("Colecionador", "Faça 30 lançamentos.", transactions.size >= 30)
+    )
+    val missions = listOf(
+        CareerMission("Entrar no jogo", "Faça pelo menos um lançamento hoje.", if (todayCount > 0) 1L else 0L, 1L, "lançamento"),
+        CareerMission("Construir progresso", "Acumule R$ 4.000 hoje.", todayTotal.coerceAtMost(400_000L), 400_000L, "R$"),
+        CareerMission("Manter a sequência", "Faça 2 lançamentos hoje.", todayCount.toLong().coerceAtMost(2L), 2L, "lançamentos")
+    )
+    Column(modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 20.dp)) {
+        Header("SUA JORNADA", "Modo carreira")
+        Spacer(Modifier.height(6.dp))
+        Text("Transforme cada avanço em experiência e conquistas.", color = Muted, fontSize = 13.sp)
+        Spacer(Modifier.height(14.dp))
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("NÍVEL $level", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                                Text(if (level == 100) "Lenda máxima" else "Sua evolução continua", color = White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                            }
+                            Box(Modifier.size(58.dp).background(Color(0xFF30264B), CircleShape), contentAlignment = Alignment.Center) {
+                                Text(level.toString(), color = White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+                            }
+                        }
+                        Text("$xp XP conquistados", color = Mint, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        LinearProgressIndicator(progress = { if (level == 100) 1f else (remainingXp.toFloat() / nextLevelXp.toFloat()).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(8.dp), color = Mint, trackColor = Color(0xFF303747))
+                        Text(if (level == 100) "Nível máximo alcançado." else remainingXp.toString() + " / " + nextLevelXp + " XP para o próximo nível", color = Muted, fontSize = 11.sp)
+                        Text("XP calculado pelo total acumulado, dias concluídos e dias com atividade. Excluir um lançamento recalcula o progresso.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+                    }
+                }
+            }
+            item {
+                Text("MISSÕES DE HOJE", color = White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text("As missões reiniciam automaticamente a cada novo dia.", color = Muted, fontSize = 11.sp)
+            }
+            items(missions) { mission ->
+                val ratio = mission.current.toFloat() / mission.target.toFloat()
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(17.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(mission.title, color = White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                Text(mission.description, color = Muted, fontSize = 11.sp)
+                            }
+                            Text(if (mission.current >= mission.target) "✓" else (ratio * 100).toInt().toString() + "%", color = if (mission.current >= mission.target) Mint else Purple, fontWeight = FontWeight.Bold)
+                        }
+                        LinearProgressIndicator(progress = { ratio.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(6.dp), color = if (mission.current >= mission.target) Mint else Purple, trackColor = Color(0xFF303747))
+                        Text(if (mission.unit == "R$") money(mission.current) + " / " + money(mission.target) else mission.current.toString() + " / " + mission.target + " " + mission.unit, color = Muted, fontSize = 10.sp)
+                    }
+                }
+            }
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("CONQUISTAS", color = White, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text(achievements.count { it.unlocked }.toString() + " / " + achievements.size + " desbloqueadas", color = Mint, fontSize = 11.sp)
+                }
+            }
+            items(achievements) { achievement ->
+                Card(colors = CardDefaults.cardColors(containerColor = if (achievement.unlocked) PanelLight else Panel), shape = RoundedCornerShape(16.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(38.dp).background(if (achievement.unlocked) Color(0xFF263A37) else Color(0xFF252B37), CircleShape), contentAlignment = Alignment.Center) {
+                            Text(if (achievement.unlocked) "★" else "🔒", color = if (achievement.unlocked) Mint else Muted, fontSize = 17.sp)
+                        }
+                        Spacer(Modifier.width(11.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(achievement.title, color = White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(achievement.description, color = Muted, fontSize = 11.sp)
+                        }
+                        Text(if (achievement.unlocked) "LIBERADA" else "BLOQUEADA", color = if (achievement.unlocked) Mint else Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MetricCard("DIAS ATIVOS", activeDays.toString(), Modifier.weight(1f))
+                    MetricCard("LANÇAMENTOS", transactions.size.toString(), Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+private data class CareerAchievement(val title: String, val description: String, val unlocked: Boolean)
+private data class CareerMission(val title: String, val description: String, val current: Long, val target: Long, val unit: String)
 
 @Composable
 private fun SecretScreen(transactions: List<GoalTransaction>, modifier: Modifier = Modifier) {
