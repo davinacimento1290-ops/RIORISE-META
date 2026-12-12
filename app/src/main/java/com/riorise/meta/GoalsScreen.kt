@@ -1,6 +1,10 @@
 package com.riorise.meta
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,73 +41,131 @@ fun GoalsScreen(
     var settingsDialog by remember { mutableStateOf(false) }
     var movement by remember { mutableStateOf<Boolean?>(null) }
     val selected = goals.firstOrNull { it.id == selectedId }
-    Column(modifier.fillMaxSize().padding(20.dp)) {
-        Row {
-            Column(Modifier.weight(1f)) {
-                Text("SEUS OBJETIVOS", color = GPurple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text(selected?.name ?: "Metas", color = GWhite, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold)
-            }
-            if (selected != null) TextButton(onClick = { selectedId = null }) { Text("Todas") }
-            TextButton(onClick = { settingsDialog = true }) { Text("⚙", fontSize = 22.sp) }
-        }
-        Spacer(Modifier.height(12.dp))
-        if (selected == null) {
-            Text("Crie metas com valores e prazos personalizados.", color = GMuted, fontSize = 13.sp)
-            Button(onClick = { createDialog = true }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), colors = ButtonDefaults.buttonColors(containerColor = GPurple)) { Text("+ Criar nova meta") }
-            Spacer(Modifier.height(12.dp))
-            if (goals.isEmpty()) {
-                Card(colors = CardDefaults.cardColors(containerColor = GPanel)) {
-                    Text("Nenhuma meta ainda. Use as configurações para criar seu primeiro objetivo.", color = GMuted, modifier = Modifier.padding(18.dp))
+    val totalTarget = goals.sumOf { it.targetCents }
+    val totalSaved = goals.sumOf { it.balanceCents }
+
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (selected == null) "PLANEJAMENTO PESSOAL" else "DETALHES DO OBJETIVO", color = GPurple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+                    Text(selected?.name ?: "Minhas metas", color = GWhite, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-            } else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (selected != null) TextButton(onClick = { selectedId = null }) { Text("Voltar", color = GMint) }
+                else TextButton(onClick = { settingsDialog = true }) { Text("⚙", color = GWhite, fontSize = 21.sp) }
+            }
+            Text(if (selected == null) "Organize seus objetivos e acompanhe cada conquista." else "Acompanhe o saldo, o prazo e os movimentos desta meta.", color = GMuted, fontSize = 12.sp)
+        }
+        if (selected == null) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2330)), shape = RoundedCornerShape(22.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Text("RESUMO DAS SUAS METAS", color = GMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(goals.size.toString(), color = GWhite, fontSize = 31.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(if (goals.size == 1) " objetivo criado" else " objetivos criados", color = GMuted, fontSize = 12.sp, modifier = Modifier.padding(start = 7.dp, bottom = 5.dp))
+                        }
+                        LinearProgressIndicator(progress = { if (totalTarget > 0L) (totalSaved.toDouble() / totalTarget).toFloat().coerceIn(0f, 1f) else 0f }, modifier = Modifier.fillMaxWidth().height(8.dp), color = GMint, trackColor = Color(0xFF303747))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column {
+                                Text("GUARDADO", color = GMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                Text(goalMoney(totalSaved), color = GMint, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("OBJETIVO TOTAL", color = GMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                Text(goalMoney(totalTarget), color = GWhite, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                Button(onClick = { createDialog = true }, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = GPurple)) {
+                    Text("+  Criar nova meta", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                }
+            }
+            if (goals.isEmpty()) {
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = GPanel), shape = RoundedCornerShape(20.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.size(52.dp).background(Color(0xFF30264B), CircleShape), contentAlignment = Alignment.Center) { Text("◎", color = GPurple, fontSize = 26.sp) }
+                            Text("Seu próximo objetivo começa aqui", color = GWhite, fontWeight = FontWeight.Bold)
+                            Text("Crie uma meta, defina o valor e escolha um prazo. Depois, registre os depósitos dentro dela.", color = GMuted, fontSize = 12.sp, lineHeight = 18.sp)
+                        }
+                    }
+                }
+            } else {
+                item { Text("SEUS OBJETIVOS", color = GWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp) }
                 items(goals, key = { it.id }) { goal ->
-                    Card(onClick = { selectedId = goal.id }, colors = CardDefaults.cardColors(containerColor = GPanel), shape = RoundedCornerShape(18.dp)) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(goal.name, color = GWhite, fontWeight = FontWeight.Bold)
-                            LinearProgressIndicator(progress = { (goal.balanceCents.toDouble() / goal.targetCents).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth(), color = GMint)
-                            Text(goalMoney(goal.balanceCents) + " / " + goalMoney(goal.targetCents), color = GMuted, fontSize = 12.sp)
-                            Text("Prazo: " + goalTime(goal.durationMillis), color = GMuted, fontSize = 11.sp)
+                    val ratio = (goal.balanceCents.toDouble() / goal.targetCents.toDouble()).toFloat().coerceIn(0f, 1f)
+                    val remaining = (goal.createdAt + goal.durationMillis - System.currentTimeMillis()).coerceAtLeast(0L)
+                    Card(onClick = { selectedId = goal.id }, colors = CardDefaults.cardColors(containerColor = GPanel), shape = RoundedCornerShape(20.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(goal.name, color = GWhite, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(if (ratio >= 1f) "Objetivo concluído" else "Prazo: " + goalTime(remaining), color = GMuted, fontSize = 11.sp)
+                                }
+                                Text((ratio * 100).toInt().toString() + "%", color = GMint, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                            LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth().height(7.dp), color = GMint, trackColor = Color(0xFF303747))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(goalMoney(goal.balanceCents), color = GWhite, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text("de " + goalMoney(goal.targetCents), color = GMuted, fontSize = 11.sp)
+                            }
+                            Text("Abrir detalhes  →", color = GPurple, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
         } else {
-            val ratio = (selected.balanceCents.toDouble() / selected.targetCents).toFloat().coerceIn(0f, 1f)
+            val ratio = (selected.balanceCents.toDouble() / selected.targetCents.toDouble()).toFloat().coerceIn(0f, 1f)
             val remaining = (selected.createdAt + selected.durationMillis - System.currentTimeMillis()).coerceAtLeast(0L)
-            Card(colors = CardDefaults.cardColors(containerColor = GPanel), shape = RoundedCornerShape(20.dp)) {
-                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Text("SALDO DA META", color = GMuted, fontSize = 10.sp)
-                    Text(goalMoney(selected.balanceCents), color = GWhite, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("Objetivo: " + goalMoney(selected.targetCents), color = GMuted)
-                    LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth(), color = GMint)
-                    Text(if (ratio >= 1f) "Meta alcançada!" else (ratio * 100).toInt().toString() + "% concluído", color = GMint, fontWeight = FontWeight.Bold)
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2330)), shape = RoundedCornerShape(23.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(19.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("SALDO ATUAL", color = GMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        Text(goalMoney(selected.balanceCents), color = GWhite, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("Objetivo de " + goalMoney(selected.targetCents), color = GMuted, fontSize = 12.sp)
+                        LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth().height(10.dp), color = GMint, trackColor = Color(0xFF303747))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text((ratio * 100).toInt().toString() + "% concluído", color = GMint, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(if (ratio >= 1f) "Concluída ✓" else "Faltam " + goalMoney((selected.targetCents - selected.balanceCents).coerceAtLeast(0L)), color = GMuted, fontSize = 11.sp)
+                        }
+                    }
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            Card(colors = CardDefaults.cardColors(containerColor = GPanel)) {
-                Column(Modifier.padding(16.dp)) {
-                    Text("TEMPO RESTANTE", color = GMuted, fontSize = 10.sp)
-                    Text(if (ratio >= 1f) "Concluída" else if (remaining == 0L) "Prazo encerrado" else goalTime(remaining), color = GWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text("Prazo total: " + goalTime(selected.durationMillis), color = GMuted, fontSize = 11.sp)
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GoalDetailMetric("TEMPO RESTANTE", if (ratio >= 1f) "Concluída" else if (remaining == 0L) "Prazo encerrado" else goalTime(remaining), Modifier.weight(1f))
+                    GoalDetailMetric("PRAZO DEFINIDO", goalTime(selected.durationMillis), Modifier.weight(1f))
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { movement = true }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = GMint)) { Text("Depositar", color = Color.Black) }
-                OutlinedButton(onClick = { movement = false }, modifier = Modifier.weight(1f)) { Text("Sacar") }
+            item {
+                Text("MOVIMENTAR SALDO", color = GWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { movement = true }, modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = GMint)) { Text("+ Depositar", color = Color.Black, fontWeight = FontWeight.Bold) }
+                    OutlinedButton(onClick = { movement = false }, modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(14.dp)) { Text("− Retirar", color = GWhite, fontWeight = FontWeight.Bold) }
+                }
             }
-            OutlinedButton(onClick = { settingsDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Configurações da meta") }
+            item {
+                OutlinedButton(onClick = { settingsDialog = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("Configurações da meta", color = GMuted) }
+            }
         }
     }
-    if (createDialog) CreateGoalDialog({ createDialog = false }) { n, v, t -> onCreate(n, v, t); createDialog = false }
+
+    if (createDialog) CreateGoalDialog({ createDialog = false }) { name, value, duration ->
+        onCreate(name, value, duration)
+        createDialog = false
+    }
     if (settingsDialog) AlertDialog(
         onDismissRequest = { settingsDialog = false },
-        title = { Text("Configurações") },
-        text = { Text(if (selected == null) "Criar uma nova meta personalizada." else "Você pode excluir esta meta e o saldo interno dela.") },
+        title = { Text("Configurações da meta") },
+        text = { Text(if (selected == null) "Crie um novo objetivo com valor e prazo próprios." else "Excluir esta meta também apaga o saldo interno associado a ela.") },
         confirmButton = { TextButton(onClick = { settingsDialog = false; createDialog = true }) { Text("Criar meta") } },
         dismissButton = {
             Row {
-                if (selected != null) TextButton(onClick = { onDelete(selected.id); selectedId = null; settingsDialog = false }) { Text("Excluir") }
+                if (selected != null) TextButton(onClick = { onDelete(selected.id); selectedId = null; settingsDialog = false }) { Text("Excluir", color = Color(0xFFFF9999)) }
                 TextButton(onClick = { settingsDialog = false }) { Text("Fechar") }
             }
         }
@@ -112,6 +174,16 @@ fun GoalsScreen(
         MovementGoalDialog(isDeposit, selected?.balanceCents ?: 0L, { movement = null }) { value ->
             selected?.let { onMove(it.id, value, isDeposit) }
             movement = null
+        }
+    }
+}
+
+@Composable
+private fun GoalDetailMetric(label: String, value: String, modifier: Modifier = Modifier) {
+    Card(colors = CardDefaults.cardColors(containerColor = GPanel), shape = RoundedCornerShape(16.dp), modifier = modifier) {
+        Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(label, color = GMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            Text(value, color = GWhite, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
