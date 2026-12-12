@@ -12,11 +12,12 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout source branch
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref_name }}
-          fetch-depth: 1
+      - name: Download source archive
+        run: |
+          curl --fail --location --retry 3 \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/archive/refs/heads/$GITHUB_REF_NAME.tar.gz" \
+            --output source.tar.gz
+          tar -xzf source.tar.gz --strip-components=1
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
