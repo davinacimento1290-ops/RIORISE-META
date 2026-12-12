@@ -43,13 +43,14 @@ class MainActivity : ComponentActivity() {
         val store = GoalStore(this)
         setContent {
             var transactions by remember { mutableStateOf(store.loadTransactions()) }
-            RioriseApp(transactions, { amount, note -> transactions = store.addTransaction(amount, note) }, { id -> transactions = store.deleteTransaction(id) })
+            var goals by remember { mutableStateOf(store.loadCustomGoals()) }
+            RioriseApp(transactions, goals, { amount, note -> transactions = store.addTransaction(amount, note) }, { id -> transactions = store.deleteTransaction(id) }, { name, target, duration -> goals = store.createCustomGoal(name, target, duration) }, { goalId, amount, deposit -> goals = store.moveCustomGoalMoney(goalId, amount, deposit) }, { goalId -> goals = store.deleteCustomGoal(goalId) })
         }
     }
 }
 
 @Composable
-private fun RioriseApp(transactions: List<GoalTransaction>, onAdd: (Long, String) -> Unit, onDelete: (Long) -> Unit) {
+private fun RioriseApp(transactions: List<GoalTransaction>, goals: List<CustomGoal>, onAdd: (Long, String) -> Unit, onDelete: (Long) -> Unit, onCreateGoal: (String, Long, Long) -> Unit, onMoveGoal: (Long, Long, Boolean) -> Unit, onDeleteGoal: (Long) -> Unit) {
     var tab by remember { mutableIntStateOf(1) }
     val total = transactions.sumOf { it.amountCents }
     val progress = ProgressCalculator.calculate(total)
@@ -58,11 +59,11 @@ private fun RioriseApp(transactions: List<GoalTransaction>, onAdd: (Long, String
             containerColor = Ink,
             bottomBar = {
                 NavigationBar(containerColor = Panel) {
-                    listOf("Visão geral", "RIORISE", "Carreira", "Histórico").forEachIndexed { index, label ->
+                    listOf("Visão geral", "RIORISE", "Metas", "Carreira", "Histórico").forEachIndexed { index, label ->
                         NavigationBarItem(
                             selected = tab == index,
                             onClick = { tab = index },
-                            icon = { Text(listOf("⌂", "◈", "★", "▤")[index], fontSize = 20.sp, fontWeight = FontWeight.Bold) },
+                            icon = { Text(listOf("⌂", "◈", "◎", "★", "▤")[index], fontSize = 20.sp, fontWeight = FontWeight.Bold) },
                             label = { Text(label, fontSize = 11.sp) }
                         )
                     }
@@ -71,9 +72,10 @@ private fun RioriseApp(transactions: List<GoalTransaction>, onAdd: (Long, String
         ) { inset ->
             when (tab) {
                 0 -> OverviewScreen(progress, transactions.size, Modifier.padding(inset))
-                1 -> RioriseScreen(progress, onAdd, onSecret = { tab = 4 }, modifier = Modifier.padding(inset))
-                2 -> CareerScreen(transactions, Modifier.padding(inset))
-                3 -> HistoryScreen(transactions, onDelete, Modifier.padding(inset))
+                1 -> RioriseScreen(progress, onAdd, onSecret = { tab = 5 }, modifier = Modifier.padding(inset))
+                2 -> GoalsScreen(goals, onCreateGoal, onMoveGoal, onDeleteGoal, Modifier.padding(inset))
+                3 -> CareerScreen(transactions, Modifier.padding(inset))
+                4 -> HistoryScreen(transactions, onDelete, Modifier.padding(inset))
                 else -> SecretScreen(transactions, Modifier.padding(inset))
             }
         }
