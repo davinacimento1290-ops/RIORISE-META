@@ -232,9 +232,24 @@ private fun fieldColors() = OutlinedTextFieldDefaults.colors(
 )
 
 private fun parseMoney(input: String): Long? {
-    val normalized = input.trim().replace("R$", "", ignoreCase = true).replace(" ", "").replace(".", "").replace(",", ".")
-    if (normalized.isBlank()) return null
-    return try { BigDecimal(normalized).setScale(2, RoundingMode.HALF_UP).movePointRight(2).longValueExact() } catch (_: Exception) { null }
+    val cleaned = input.trim().replace("R$", "", ignoreCase = true).replace(" ", "")
+    if (cleaned.isBlank()) return null
+
+    // Brazilian format: 1.234,56. Also accept decimal-dot input such as 1234.56.
+    val normalized = if (cleaned.contains(",")) {
+        cleaned.replace(".", "").replace(",", ".")
+    } else {
+        val dotCount = cleaned.count { it == '.' }
+        if (dotCount == 1 && cleaned.substringAfterLast('.').length in 1..2) cleaned
+        else cleaned.replace(".", "")
+    }
+
+    return try {
+        BigDecimal(normalized).setScale(2, RoundingMode.HALF_UP)
+            .movePointRight(2).longValueExact()
+    } catch (_: Exception) {
+        null
+    }
 }
 
 private fun money(cents: Long): String =
