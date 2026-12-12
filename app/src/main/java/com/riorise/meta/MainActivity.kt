@@ -84,16 +84,69 @@ private fun RioriseApp(transactions: List<GoalTransaction>, goals: List<CustomGo
 
 @Composable
 private fun OverviewScreen(progress: ProgressCalculator.Progress, count: Int, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(17.dp)) {
-        Header("SEU PAINEL", "Visão geral")
-        Text("Seu progresso, em um só lugar.", color = Muted, fontSize = 14.sp)
-        ProgressHero(progress)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MetricCard("VALOR ACUMULADO", money(progress.totalCents), Modifier.weight(1f))
-            MetricCard("DIAS CONCLUÍDOS", progress.completedDays.toString(), Modifier.weight(1f))
+    val target = 36_000_000L
+    val remaining = (target - progress.totalCents).coerceAtLeast(0L)
+    val daysLeft = (90L - progress.completedDays).coerceAtLeast(0L)
+    val percent = (progress.totalCents.toDouble() / target.toDouble()).coerceIn(0.0, 1.0).toFloat()
+    LazyColumn(modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Header("RIORISE META", "Visão geral")
+            Spacer(Modifier.height(5.dp))
+            Text("Acompanhe sua jornada até os R$ 360 mil.", color = Muted, fontSize = 13.sp)
         }
-        MetricCard("LANÇAMENTOS", count.toString(), Modifier.fillMaxWidth())
-        Text("Cada R$ 4.000 acumulados completam um dia. O contador continua depois do dia 90.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = PanelLight), shape = RoundedCornerShape(26.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("DESAFIO PRINCIPAL", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                            Text("90 dias • R$ 360 mil", color = White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                        Box(Modifier.size(48.dp).background(Color(0xFF263A37), CircleShape), contentAlignment = Alignment.Center) {
+                            Text("90", color = Mint, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                    Text(money(progress.totalCents), color = White, fontSize = 31.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("acumulados de R$ 360.000", color = Muted, fontSize = 12.sp)
+                    Box(Modifier.fillMaxWidth().height(12.dp).background(Color(0xFF303747), CircleShape)) {
+                        Box(Modifier.fillMaxWidth(percent).height(12.dp).background(Mint, CircleShape))
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text((percent * 100).toInt().toString() + "% concluído", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(if (remaining == 0L) "Objetivo alcançado" else "Faltam " + money(remaining), color = Muted, fontSize = 11.sp)
+                    }
+                    Divider(color = Color(0xFF343D4D))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column {
+                            Text("DIAS CONCLUÍDOS", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            Text(progress.completedDays.toString() + " / 90", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("DIAS RESTANTES", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            Text(daysLeft.toString(), color = if (daysLeft == 0L) Mint else White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Text("Cada R$ 4.000 acumulados representa 1 dia. Depois do 90º dia, o progresso continua.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+                }
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MetricCard("VALOR ACUMULADO", money(progress.totalCents), Modifier.weight(1f))
+                MetricCard("FALTA PARA A META", money(remaining), Modifier.weight(1f))
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("ATIVIDADE REGISTRADA", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Text(count.toString() + " lançamento(s)", color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text("◈", color = Purple, fontSize = 27.sp)
+                }
+            }
+        }
     }
 }
 
@@ -411,28 +464,26 @@ private fun Header(eyebrow: String, title: String, onSecret: (() -> Unit)? = nul
 
 @Composable
 private fun ProgressHero(p: ProgressCalculator.Progress) {
+    val target = 36_000_000L
+    val remaining = (target - p.totalCents).coerceAtLeast(0L)
+    val percent = (p.totalCents.toDouble() / target.toDouble()).coerceIn(0.0, 1.0).toFloat()
     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(19.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(19.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(9.dp).background(Mint, CircleShape))
-                Spacer(Modifier.width(8.dp))
-                Text("PROGRESSO RIORISE", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                Text("DESAFIO DE 90 DIAS", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
                 Spacer(Modifier.weight(1f))
-                Text("META 90 DIAS", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text((percent * 100).toInt().toString() + "%", color = Purple, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(p.completedDays.toString(), color = White, fontSize = 53.sp, fontWeight = FontWeight.ExtraBold)
-                Text(" / 90 dias", color = Muted, fontSize = 16.sp, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
-            }
+            Text(p.completedDays.toString() + " / 90 dias", color = White, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold)
             Box(Modifier.fillMaxWidth().height(9.dp).background(Color(0xFF2A3040), CircleShape)) {
-                Box(Modifier.fillMaxWidth(p.goalProgress).height(9.dp).background(Mint, CircleShape))
+                Box(Modifier.fillMaxWidth(percent).height(9.dp).background(Mint, CircleShape))
             }
+            Text(money(p.totalCents) + " de R$ 360.000", color = White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text((p.goalProgress * 100).toInt().toString() + "% da meta inicial", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Text(if (p.isInitialGoalComplete) "Meta concluída ✓" else "Rumo aos 90", color = Muted, fontSize = 12.sp)
+                Text(if (p.completedDays >= 90L) "90 dias concluídos" else "Faltam " + (90L - p.completedDays) + " dias", color = Mint, fontSize = 11.sp)
+                Text("Falta " + money(remaining), color = Muted, fontSize = 11.sp)
             }
-            Text("Saldo acumulado: " + money(p.totalCents), color = White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text("Restante para o próximo dia: " + money(ProgressCalculator.CENTS_PER_DAY - p.remainingCents), color = Muted, fontSize = 12.sp)
+            Text("R$ 4.000 acumulados = 1 dia", color = Muted, fontSize = 11.sp)
         }
     }
 }
