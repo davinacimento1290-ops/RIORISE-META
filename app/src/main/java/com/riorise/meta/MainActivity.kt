@@ -7,6 +7,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -69,8 +71,9 @@ private fun RioriseApp(transactions: List<GoalTransaction>, onAdd: (Long, String
         ) { inset ->
             when (tab) {
                 0 -> OverviewScreen(progress, transactions.size, Modifier.padding(inset))
-                1 -> RioriseScreen(progress, onAdd, Modifier.padding(inset))
-                else -> HistoryScreen(transactions, onDelete, Modifier.padding(inset))
+                1 -> RioriseScreen(progress, onAdd, onSecret = { tab = 3 }, modifier = Modifier.padding(inset))
+                2 -> HistoryScreen(transactions, onDelete, Modifier.padding(inset))
+                else -> SecretScreen(transactions, Modifier.padding(inset))
             }
         }
     }
@@ -92,12 +95,12 @@ private fun OverviewScreen(progress: ProgressCalculator.Progress, count: Int, mo
 }
 
 @Composable
-private fun RioriseScreen(progress: ProgressCalculator.Progress, onAdd: (Long, String) -> Unit, modifier: Modifier = Modifier) {
+private fun RioriseScreen(progress: ProgressCalculator.Progress, onAdd: (Long, String) -> Unit, onSecret: () -> Unit, modifier: Modifier = Modifier) {
     var amount by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     Column(modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Header("META FINANCEIRA", "RIORISE")
+        Header("META FINANCEIRA", "RIORISE", onSecret = onSecret)
         Text("Um passo de cada vez. Sem limite de dias.", color = Muted, fontSize = 14.sp)
         ProgressHero(progress)
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
@@ -135,6 +138,101 @@ private fun RioriseScreen(progress: ProgressCalculator.Progress, onAdd: (Long, S
             }
         }
     }
+}
+
+
+@Composable
+private fun SecretScreen(transactions: List<GoalTransaction>, modifier: Modifier = Modifier) {
+    val goalCents = 36_000_000L
+    val totalCents = transactions.sumOf { it.amountCents }
+    val firstDeposit = transactions.minOfOrNull { it.createdAt }
+    val elapsedDays = firstDeposit?.let { calendarDaysBetween(it, System.currentTimeMillis()) } ?: 0L
+    val averagePerDay = if (elapsedDays > 0L) totalCents / elapsedDays else 0L
+    val remaining = (goalCents - totalCents).coerceAtLeast(0L)
+    val estimatedDays = if (averagePerDay > 0L && remaining > 0L) (remaining + averagePerDay - 1L) / averagePerDay else 0L
+    val dailyGroups = transactions.groupBy { dayKey(it.createdAt) }.toSortedMap(compareByDescending { it })
+
+    Column(modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 22.dp)) {
+        Header("ÁREA PRIVADA", "RIORISE SECRET")
+        Spacer(Modifier.height(6.dp))
+        Text("Seu ritmo real até os R$ 360 mil.", color = Muted, fontSize = 13.sp)
+        Spacer(Modifier.height(16.dp))
+        LazyColumn(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("TEMPO REGISTRADO", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+                        Text(if (elapsedDays > 0) "$elapsedDays dias" else "Aguardando primeiro depósito", color = White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+                        if (firstDeposit != null) Text("Desde " + formatDateOnly(firstDeposit), color = Muted, fontSize = 12.sp)
+                    }
+                }
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MetricCard("MÉDIA POR DIA", if (elapsedDays > 0) money(averagePerDay) else "—", Modifier.weight(1f))
+                    MetricCard("FALTA PARA R$ 360 MIL", money(remaining), Modifier.weight(1f))
+                }
+            }
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = PanelLight), shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text("PREVISÃO ATÉ R$ 360.000", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                        Text(
+                            when {
+                                totalCents >= goalCents -> "Meta de R$ 360 mil alcançada!"
+                                averagePerDay <= 0L -> "Adicione depósitos para calcular"
+                                else -> "Aproximadamente $estimatedDays dias restantes"
+                            },
+                            color = Mint, fontSize = 20.sp, fontWeight = FontWeight.Bold
+                        )
+                        Text("Estimativa baseada na média desde o primeiro lançamento. Não é uma garantia; o resultado muda conforme seus depósitos.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+                    }
+                }
+            }
+            item {
+                Text("DIAS COM MOVIMENTAÇÃO", color = White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text("Cada data mostra quanto você adicionou naquele dia.", color = Muted, fontSize = 12.sp)
+            }
+            if (dailyGroups.isEmpty()) {
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+                        Text("Nenhum depósito registrado ainda.", modifier = Modifier.padding(18.dp), color = Muted, fontSize = 13.sp)
+                    }
+                }
+            } else {
+                items(dailyGroups.entries.toList(), key = { it.key }) { entry ->
+                    val dayTotal = entry.value.sumOf { it.amountCents }
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(17.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(formatDayKey(entry.key), color = White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                Text("+ " + money(dayTotal), color = Mint, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            }
+                            Text(entry.value.size.toString() + " lançamento(s) neste dia", color = Muted, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun dayKey(timestamp: Long): String =
+    SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(timestamp))
+
+private fun formatDayKey(key: String): String {
+    val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(key) ?: return key
+    return SimpleDateFormat("EEEE, dd/MM/yyyy", Locale("pt", "BR")).format(date)
+}
+
+private fun formatDateOnly(timestamp: Long): String =
+    SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR")).format(Date(timestamp))
+
+private fun calendarDaysBetween(start: Long, end: Long): Long {
+    val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    val startDate = formatter.parse(formatter.format(Date(start))) ?: return 1L
+    val endDate = formatter.parse(formatter.format(Date(end))) ?: return 1L
+    return ((endDate.time - startDate.time) / 86_400_000L + 1L).coerceAtLeast(1L)
 }
 
 @Composable
@@ -179,10 +277,18 @@ private fun HistoryScreen(transactions: List<GoalTransaction>, onDelete: (Long) 
 }
 
 @Composable
-private fun Header(eyebrow: String, title: String) {
+private fun Header(eyebrow: String, title: String, onSecret: (() -> Unit)? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(eyebrow, color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-        Text(title, color = White, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold)
+        Text(
+            title,
+            modifier = if (onSecret != null) Modifier.pointerInput(onSecret) {
+                detectTapGestures(onLongPress = { onSecret() })
+            } else Modifier,
+            color = White,
+            fontSize = 29.sp,
+            fontWeight = FontWeight.ExtraBold
+        )
     }
 }
 
