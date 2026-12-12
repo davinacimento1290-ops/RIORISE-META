@@ -44,5 +44,52 @@ class GoalStore(context: Context) {
         prefs.edit().putString(KEY, array.toString()).apply()
     }
 
-    companion object { private const val KEY = "transactions" }
+
+    fun loadCustomGoals(): List<CustomGoal> = try {
+        val a = JSONArray(prefs.getString(GOALS_KEY, "[]") ?: "[]")
+        buildList {
+            for (i in 0 until a.length()) {
+                val o = a.optJSONObject(i) ?: continue
+                add(CustomGoal(o.optLong("id"), o.optString("name"), o.optLong("targetCents").coerceAtLeast(1L), o.optLong("durationMillis").coerceAtLeast(1L), o.optLong("createdAt"), o.optLong("balanceCents").coerceAtLeast(0L)))
+            }
+        }.sortedByDescending { it.createdAt }
+    } catch (_: Exception) { emptyList() }
+
+    @Synchronized fun createCustomGoal(name: String, target: Long, duration: Long): List<CustomGoal> {
+        require(name.isNotBlank() && target > 0L && duration > 0L)
+        val list = loadCustomGoals().toMutableList()
+        val now = System.currentTimeMillis()
+        list.add(CustomGoal(now, name.trim().take(50), target, duration, now, 0L))
+        saveGoals(list)
+        return list.sortedByDescending { it.createdAt }
+    }
+
+    @Synchronized fun moveCustomGoalMoney(id: Long, amount: Long, deposit: Boolean): List<CustomGoal> {
+        require(amount > 0L)
+        val list = loadCustomGoals().toMutableList()
+        val index = list.indexOfFirst { it.id == id }
+        require(index >= 0)
+        val goal = list[index]
+        val balance = if (deposit) Math.addExact(goal.balanceCents, amount) else {
+            require(amount <= goal.balanceCents) { "Saldo insuficiente para esse saque." }
+            goal.balanceCents - amount
+        }
+        list[index] = goal.copy(balanceCents = balance)
+        saveGoals(list)
+        return list.sortedByDescending { it.createdAt }
+    }
+
+    @Synchronized fun deleteCustomGoal(id: Long): List<CustomGoal> {
+        val list = loadCustomGoals().filterNot { it.id == id }
+        saveGoals(list)
+        return list
+    }
+
+    private fun saveGoals(goals: List<CustomGoal>) {
+        val a = JSONArray()
+        goals.forEach { g -> a.put(JSONObject().put("id", g.id).put("name", g.name).put("targetCents", g.targetCents).put("durationMillis", g.durationMillis).put("createdAt", g.createdAt).put("balanceCents", g.balanceCents)) }
+        prefs.edit().putString(GOALS_KEY, a.toString()).apply()
+    }
+
+    companion object { private const val KEY = "transactions"; private const val GOALS_KEY = "custom_goals" }
 }
