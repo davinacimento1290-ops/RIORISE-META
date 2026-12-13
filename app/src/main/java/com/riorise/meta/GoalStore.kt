@@ -41,7 +41,9 @@ class GoalStore(context: Context) {
         items.forEach { t ->
             array.put(JSONObject().put("id", t.id).put("amountCents", t.amountCents).put("note", t.note).put("createdAt", t.createdAt))
         }
-        prefs.edit().putString(KEY, array.toString()).apply()
+        check(prefs.edit().putString(KEY, array.toString()).commit()) {
+            "Não foi possível salvar o histórico no armazenamento do aparelho."
+        }
     }
 
 
@@ -88,7 +90,9 @@ class GoalStore(context: Context) {
     private fun saveGoals(goals: List<CustomGoal>) {
         val a = JSONArray()
         goals.forEach { g -> a.put(JSONObject().put("id", g.id).put("name", g.name).put("targetCents", g.targetCents).put("durationMillis", g.durationMillis).put("createdAt", g.createdAt).put("balanceCents", g.balanceCents)) }
-        prefs.edit().putString(GOALS_KEY, a.toString()).apply()
+        check(prefs.edit().putString(GOALS_KEY, a.toString()).commit()) {
+            "Não foi possível salvar as metas no armazenamento do aparelho."
+        }
     }
 
     companion object { private const val KEY = "transactions"; private const val GOALS_KEY = "custom_goals" }
