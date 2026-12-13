@@ -45,9 +45,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val store = GoalStore(this)
+        store.ensureScreenshotHistory()
         setContent {
             var transactions by remember { mutableStateOf(store.loadTransactions()) }
             var goals by remember { mutableStateOf(store.loadCustomGoals()) }
+            var goalStartAt by remember { mutableStateOf(store.loadGoalStartAt()) }
             var backupMessage by remember { mutableStateOf<String?>(null) }
             val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
                 if (uri != null) {
@@ -67,13 +69,17 @@ class MainActivity : ComponentActivity() {
                     }.onSuccess { imported ->
                         transactions = imported.first
                         goals = imported.second
+                        goalStartAt = store.loadGoalStartAt()
                         backupMessage = "Importação concluída. Os dados existentes foram preservados e os novos foram adicionados."
                     }.onFailure { backupMessage = "Backup não importado: ${it.message ?: "arquivo inválido"}" }
                 }
             }
             RioriseApp(
-                transactions, goals,
-                { amount, note -> transactions = store.addTransaction(amount, note) },
+                transactions, goals, goalStartAt,
+                { amount, note ->
+                    transactions = store.addTransaction(amount, note)
+                    goalStartAt = store.loadGoalStartAt()
+                },
                 { id -> transactions = store.deleteTransaction(id) },
                 { name, target, duration -> goals = store.createCustomGoal(name, target, duration) },
                 { goalId, amount, deposit -> goals = store.moveCustomGoalMoney(goalId, amount, deposit) },
@@ -87,10 +93,10 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun RioriseApp(transactions: List<GoalTransaction>, goals: List<CustomGoal>, onAdd: (Long, String) -> Unit, onDelete: (Long) -> Unit, onCreateGoal: (String, Long, Long) -> Unit, onMoveGoal: (Long, Long, Boolean) -> Unit, onDeleteGoal: (Long) -> Unit, onExportBackup: () -> Unit, onImportBackup: () -> Unit, backupMessage: String?) {
+private fun RioriseApp(transactions: List<GoalTransaction>, goals: List<CustomGoal>, goalStartAt: Long?, onAdd: (Long, String) -> Unit, onDelete: (Long) -> Unit, onCreateGoal: (String, Long, Long) -> Unit, onMoveGoal: (Long, Long, Boolean) -> Unit, onDeleteGoal: (Long) -> Unit, onExportBackup: () -> Unit, onImportBackup: () -> Unit, backupMessage: String?) {
     var tab by remember { mutableIntStateOf(0) }
     val total = transactions.sumOf { it.amountCents }
-    val progress = ProgressCalculator.calculate(total)
+    val progress = ProgressCalculator.calculate(total, startAt = goalStartAt)
     MaterialTheme(colorScheme = darkColorScheme(background = Ink, surface = Panel, primary = Purple, secondary = Mint, onBackground = White, onSurface = White)) {
         Scaffold(
             containerColor = Ink,
@@ -108,7 +114,7 @@ private fun RioriseApp(transactions: List<GoalTransaction>, goals: List<CustomGo
             }
         ) { inset ->
             when (tab) {
-                0 -> OverviewScreen(progress, transactions, Modifier.padding(inset))
+                0 -> OverviewScreen(progress, transactions, goalStartAt, Modifier.padding(inset))
                 1 -> RioriseScreen(progress, onAdd, onSecret = { tab = 5 }, modifier = Modifier.padding(inset))
                 2 -> GoalsScreen(goals, onCreateGoal, onMoveGoal, onDeleteGoal, Modifier.padding(inset))
                 3 -> CareerScreen(transactions, Modifier.padding(inset))
@@ -120,16 +126,18 @@ private fun RioriseApp(transactions: List<GoalTransaction>, goals: List<CustomGo
 }
 
 @Composable
-private fun OverviewScreen(progress: ProgressCalculator.Progress, transactions: List<GoalTransaction>, modifier: Modifier = Modifier) {
+private fun OverviewScreen(progress: ProgressCalculator.Progress, transactions: List<GoalTransaction>, goalStartAt: Long?, modifier: Modifier = Modifier) {
     val target = 36_000_000L
     val dayTarget = ProgressCalculator.CENTS_PER_DAY
     val remaining = (target - progress.totalCents).coerceAtLeast(0L)
-    val daysLeft = (90L - progress.completedDays).coerceAtLeast(0L)
+    val started = goalStartAt != null
+    val currentDay = if (started) progress.completedDays.coerceIn(1L, 90L) else 0L
+    val daysLeft = if (started) (90L - currentDay).coerceAtLeast(0L) else 90L
     val percent = (progress.totalCents.toDouble() / target.toDouble()).coerceIn(0.0, 1.0).toFloat()
-    val currentDay = if (progress.completedDays >= 90L) 90L else progress.completedDays + 1L
-    val currentDayAmount = if (progress.completedDays >= 90L) dayTarget else progress.remainingCents
+    val today = java.time.LocalDate.now()
+    val currentDayAmount = transactions.filter { java.time.Instant.ofEpochMilli(it.createdAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == today }.sumOf { it.amountCents }
     val currentDayPercent = (currentDayAmount.toDouble() / dayTarget.toDouble()).coerceIn(0.0, 1.0).toFloat()
-    val toNextDay = if (progress.completedDays >= 90L) 0L else (dayTarget - currentDayAmount).coerceAtLeast(0L)
+    val toNextDay = (dayTarget - currentDayAmount).coerceAtLeast(0L)
     val latest = transactions.maxByOrNull { it.createdAt }
     val recent = transactions.sortedByDescending { it.createdAt }.take(3)
     val average = if (transactions.isNotEmpty()) progress.totalCents / transactions.size else 0L
@@ -171,8 +179,8 @@ private fun OverviewScreen(progress: ProgressCalculator.Progress, transactions: 
                     Divider(color = Color(0xFF343D4D))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column(Modifier.weight(1f)) {
-                            Text("DIAS COMPLETOS", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
-                            Text("\${progress.completedDays} / 90", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Text("DIA DO DESAFIO", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+                            Text(if (started) "$currentDay / 90" else "Não iniciado", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         }
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                             Text("DIAS RESTANTES", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
@@ -187,11 +195,11 @@ private fun OverviewScreen(progress: ProgressCalculator.Progress, transactions: 
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(if (progress.completedDays >= 90L) "DESAFIO CONCLUÍDO" else "SEU DIA ATUAL", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
-                            Text(if (progress.completedDays >= 90L) "90 dias completos" else "DIA $currentDay DE 90", color = White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(if (!started) "META AINDA NÃO INICIADA" else if (currentDay >= 90L) "DESAFIO CONCLUÍDO" else "SEU DIA ATUAL", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                            Text(if (!started) "Aguardando primeiro depósito" else "DIA $currentDay DE 90", color = White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
                         }
                         Box(Modifier.size(46.dp).background(Color(0xFF263A37), CircleShape), contentAlignment = Alignment.Center) {
-                            Text(if (progress.completedDays >= 90L) "✓" else currentDay.toString(), color = Mint, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(if (!started) "—" else currentDay.toString(), color = Mint, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -203,15 +211,15 @@ private fun OverviewScreen(progress: ProgressCalculator.Progress, transactions: 
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("JÁ ACUMULOU NESTE DIA", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                            Text("DEPOSITADO HOJE", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                             Text(money(currentDayAmount), color = White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         }
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                            Text(if (progress.completedDays >= 90L) "META DIÁRIA" else "FALTA PARA O PRÓXIMO DIA", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                            Text(if (progress.completedDays >= 90L) "Concluída" else money(toNextDay), color = Mint, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text("FALTA PARA R$ 4.000 HOJE", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                            Text(if (toNextDay == 0L) "Meta diária atingida" else money(toNextDay), color = Mint, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    Text("Cada R$ 4.000 acumulados completam um dia. O dia atual é calculado pelo total depositado, não pela data do calendário.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+                    Text(if (started) "Início da meta: " + formatDateOnly(goalStartAt!!) + ". O contador avança uma vez por dia do calendário; depósitos acima de R$ 4.000 não pulam dias." else "O contador começa automaticamente na data do primeiro depósito.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
                 }
             }
         }
@@ -747,7 +755,7 @@ private fun ProgressHero(p: ProgressCalculator.Progress) {
                 Text(if (p.completedDays >= 90L) "90 dias concluídos" else "Faltam " + (90L - p.completedDays) + " dias", color = Mint, fontSize = 11.sp)
                 Text("Falta " + money(remaining), color = Muted, fontSize = 11.sp)
             }
-            Text("R$ 4.000 acumulados = 1 dia", color = Muted, fontSize = 11.sp)
+            Text("O dia é contado pela data de início da meta, não pelo total depositado.", color = Muted, fontSize = 11.sp)
         }
     }
 }
@@ -795,3 +803,6 @@ private fun money(cents: Long): String =
 
 private fun formatDate(timestamp: Long): String =
     SimpleDateFormat("dd/MM/yyyy 'às' HH:mm", Locale("pt", "BR")).format(Date(timestamp))
+
+private fun formatDateOnly(timestamp: Long): String =
+    SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR")).format(Date(timestamp))
