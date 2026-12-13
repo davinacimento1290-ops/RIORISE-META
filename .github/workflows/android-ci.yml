@@ -11,6 +11,11 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      RIORISE_KEYSTORE_BASE64: ${{ secrets.RIORISE_KEYSTORE_BASE64 }}
+      RIORISE_STORE_PASSWORD: ${{ secrets.RIORISE_STORE_PASSWORD }}
+      RIORISE_KEY_ALIAS: ${{ secrets.RIORISE_KEY_ALIAS }}
+      RIORISE_KEY_PASSWORD: ${{ secrets.RIORISE_KEY_PASSWORD }}
     steps:
       - name: Download source archive
         run: |
@@ -35,13 +40,46 @@ jobs:
         with:
           gradle-version: "8.13"
 
+      - name: Verify release signing configuration
+        shell: bash
+        run: |
+          values=("$RIORISE_KEYSTORE_BASE64" "$RIORISE_STORE_PASSWORD" "$RIORISE_KEY_ALIAS" "$RIORISE_KEY_PASSWORD")
+          present=0
+          for value in "${values[@]}"; do
+            if [ -n "$value" ]; then present=$((present + 1)); fi
+          done
+          if [ "$present" -ne 0 ] && [ "$present" -ne 4 ]; then
+            echo "::error::Assinatura incompleta. Configure os quatro secrets RIORISE."
+            exit 1
+          fi
+          if [ "$present" -eq 4 ]; then
+            echo "Assinatura permanente configurada."
+          else
+            echo "Secrets ainda não configurados; será gerado somente APK debug."
+          fi
+
       - name: Run unit tests
         run: gradle testDebugUnitTest --no-daemon
 
-      - name: Build debug APK
+      - name: Build permanently signed release APK
+        if: env.RIORISE_KEYSTORE_BASE64 != '' && env.RIORISE_STORE_PASSWORD != '' && env.RIORISE_KEY_ALIAS != '' && env.RIORISE_KEY_PASSWORD != ''
+        run: gradle assembleRelease --no-daemon
+
+      - name: Build debug APK (until signing secrets are configured)
+        if: env.RIORISE_KEYSTORE_BASE64 == '' && env.RIORISE_STORE_PASSWORD == '' && env.RIORISE_KEY_ALIAS == '' && env.RIORISE_KEY_PASSWORD == ''
         run: gradle assembleDebug --no-daemon
 
+      - name: Upload signed release APK
+        if: env.RIORISE_KEYSTORE_BASE64 != '' && env.RIORISE_STORE_PASSWORD != '' && env.RIORISE_KEY_ALIAS != '' && env.RIORISE_KEY_PASSWORD != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: riorise-release-signed-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload debug APK
+        if: env.RIORISE_KEYSTORE_BASE64 == '' && env.RIORISE_STORE_PASSWORD == '' && env.RIORISE_KEY_ALIAS == '' && env.RIORISE_KEY_PASSWORD == ''
         uses: actions/upload-artifact@v4
         with:
           name: riorise-debug-apk
