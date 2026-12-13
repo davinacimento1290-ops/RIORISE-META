@@ -1,6 +1,8 @@
 package com.riorise.meta
 
 import android.os.Bundle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -46,13 +48,46 @@ class MainActivity : ComponentActivity() {
         setContent {
             var transactions by remember { mutableStateOf(store.loadTransactions()) }
             var goals by remember { mutableStateOf(store.loadCustomGoals()) }
-            RioriseApp(transactions, goals, { amount, note -> transactions = store.addTransaction(amount, note) }, { id -> transactions = store.deleteTransaction(id) }, { name, target, duration -> goals = store.createCustomGoal(name, target, duration) }, { goalId, amount, deposit -> goals = store.moveCustomGoalMoney(goalId, amount, deposit) }, { goalId -> goals = store.deleteCustomGoal(goalId) })
+            var backupMessage by remember { mutableStateOf<String?>(null) }
+            val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+                if (uri != null) {
+                    runCatching {
+                        val output = contentResolver.openOutputStream(uri) ?: error("Não foi possível criar o arquivo.")
+                        output.use { it.write(store.exportBackupJson().toByteArray(Charsets.UTF_8)) }
+                    }.onSuccess { backupMessage = "Backup completo salvo com segurança." }
+                     .onFailure { backupMessage = "Falha ao salvar backup: ${it.message ?: "erro desconhecido"}" }
+                }
+            }
+            val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                if (uri != null) {
+                    runCatching {
+                        val input = contentResolver.openInputStream(uri) ?: error("Não foi possível abrir o arquivo.")
+                        val json = input.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                        store.importBackupJson(json)
+                    }.onSuccess { imported ->
+                        transactions = imported.first
+                        goals = imported.second
+                        backupMessage = "Importação concluída. Os dados existentes foram preservados e os novos foram adicionados."
+                    }.onFailure { backupMessage = "Backup não importado: ${it.message ?: "arquivo inválido"}" }
+                }
+            }
+            RioriseApp(
+                transactions, goals,
+                { amount, note -> transactions = store.addTransaction(amount, note) },
+                { id -> transactions = store.deleteTransaction(id) },
+                { name, target, duration -> goals = store.createCustomGoal(name, target, duration) },
+                { goalId, amount, deposit -> goals = store.moveCustomGoalMoney(goalId, amount, deposit) },
+                { goalId -> goals = store.deleteCustomGoal(goalId) },
+                { exportLauncher.launch("RIORISE-backup.json") },
+                { importLauncher.launch(arrayOf("application/json", "text/*", "*/*")) },
+                backupMessage
+            )
         }
     }
 }
 
 @Composable
-private fun RioriseApp(transactions: List<GoalTransaction>, goals: List<CustomGoal>, onAdd: (Long, String) -> Unit, onDelete: (Long) -> Unit, onCreateGoal: (String, Long, Long) -> Unit, onMoveGoal: (Long, Long, Boolean) -> Unit, onDeleteGoal: (Long) -> Unit) {
+private fun RioriseApp(transactions: List<GoalTransaction>, goals: List<CustomGoal>, onAdd: (Long, String) -> Unit, onDelete: (Long) -> Unit, onCreateGoal: (String, Long, Long) -> Unit, onMoveGoal: (Long, Long, Boolean) -> Unit, onDeleteGoal: (Long) -> Unit, onExportBackup: () -> Unit, onImportBackup: () -> Unit, backupMessage: String?) {
     var tab by remember { mutableIntStateOf(0) }
     val total = transactions.sumOf { it.amountCents }
     val progress = ProgressCalculator.calculate(total)
@@ -77,7 +112,7 @@ private fun RioriseApp(transactions: List<GoalTransaction>, goals: List<CustomGo
                 1 -> RioriseScreen(progress, onAdd, onSecret = { tab = 5 }, modifier = Modifier.padding(inset))
                 2 -> GoalsScreen(goals, onCreateGoal, onMoveGoal, onDeleteGoal, Modifier.padding(inset))
                 3 -> CareerScreen(transactions, Modifier.padding(inset))
-                4 -> HistoryScreen(transactions, onDelete, Modifier.padding(inset))
+                4 -> HistoryScreen(transactions, onDelete, onExportBackup, onImportBackup, backupMessage, Modifier.padding(inset))
                 else -> SecretScreen(transactions, Modifier.padding(inset))
             }
         }
@@ -485,7 +520,7 @@ private fun calendarDaysBetween(start: Long, end: Long): Long {
 }
 
 @Composable
-private fun HistoryScreen(transactions: List<GoalTransaction>, onDelete: (Long) -> Unit, modifier: Modifier = Modifier) {
+private fun HistoryScreen(transactions: List<GoalTransaction>, onDelete: (Long) -> Unit, onExportBackup: () -> Unit, onImportBackup: () -> Unit, backupMessage: String?, modifier: Modifier = Modifier) {
     var newestFirst by remember { mutableStateOf(true) }
     val chronological = transactions.sortedWith(compareBy<GoalTransaction> { it.createdAt }.thenBy { it.id })
     var runningBalance = 0L
@@ -530,6 +565,17 @@ private fun HistoryScreen(transactions: List<GoalTransaction>, onDelete: (Long) 
         ) {
             Text("▣  Copiar histórico organizado", fontWeight = FontWeight.Bold)
         }
+
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onExportBackup, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) {
+                Text("Salvar backup", fontSize = 12.sp)
+            }
+            OutlinedButton(onClick = onImportBackup, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) {
+                Text("Importar backup", fontSize = 12.sp)
+            }
+        }
+        backupMessage?.let { Text(it, color = if (it.startsWith("Falha") || it.startsWith("Backup não")) Color(0xFFFF9999) else Mint, fontSize = 11.sp, lineHeight = 15.sp) }
 
         Card(colors = CardDefaults.cardColors(containerColor = PanelLight), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
