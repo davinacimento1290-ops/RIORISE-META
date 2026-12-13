@@ -808,5 +808,3 @@ private fun money(cents: Long): String =
 private fun formatDate(timestamp: Long): String =
     SimpleDateFormat("dd/MM/yyyy 'às' HH:mm", Locale("pt", "BR")).format(Date(timestamp))
 
-private fun formatDateOnly(timestamp: Long): String =
-    SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR")).format(Date(timestamp))
