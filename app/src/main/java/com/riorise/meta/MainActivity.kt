@@ -71,7 +71,7 @@ private fun RioriseApp(transactions: List<GoalTransaction>, goals: List<CustomGo
             }
         ) { inset ->
             when (tab) {
-                0 -> OverviewScreen(progress, transactions.size, Modifier.padding(inset))
+                0 -> OverviewScreen(progress, transactions, Modifier.padding(inset))
                 1 -> RioriseScreen(progress, onAdd, onSecret = { tab = 5 }, modifier = Modifier.padding(inset))
                 2 -> GoalsScreen(goals, onCreateGoal, onMoveGoal, onDeleteGoal, Modifier.padding(inset))
                 3 -> CareerScreen(transactions, Modifier.padding(inset))
@@ -83,7 +83,8 @@ private fun RioriseApp(transactions: List<GoalTransaction>, goals: List<CustomGo
 }
 
 @Composable
-private fun OverviewScreen(progress: ProgressCalculator.Progress, count: Int, modifier: Modifier = Modifier) {
+private fun OverviewScreen(progress: ProgressCalculator.Progress, transactions: List<GoalTransaction>, modifier: Modifier = Modifier) {
+    val count = transactions.size
     val target = 36_000_000L
     val remaining = (target - progress.totalCents).coerceAtLeast(0L)
     val daysLeft = (90L - progress.completedDays).coerceAtLeast(0L)
@@ -131,6 +132,9 @@ private fun OverviewScreen(progress: ProgressCalculator.Progress, count: Int, mo
             }
         }
         item {
+            LatestDepositCard(transactions)
+        }
+        item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MetricCard("VALOR ACUMULADO", money(progress.totalCents), Modifier.weight(1f))
                 MetricCard("FALTA PARA A META", money(remaining), Modifier.weight(1f))
@@ -146,6 +150,45 @@ private fun OverviewScreen(progress: ProgressCalculator.Progress, count: Int, mo
                     Text("◈", color = Purple, fontSize = 27.sp)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LatestDepositCard(transactions: List<GoalTransaction>) {
+    val latest = transactions.maxByOrNull { it.createdAt }
+    if (latest == null) {
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("ÚLTIMO DEPÓSITO", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                Text("Nenhum depósito registrado", color = White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("Seu primeiro registro aparecerá aqui.", color = Muted, fontSize = 11.sp)
+            }
+        }
+        return
+    }
+    val previousBalance = (transactions.sumOf { it.amountCents } - latest.amountCents).coerceAtLeast(0L)
+    val increase = if (previousBalance > 0L) latest.amountCents.toDouble() / previousBalance.toDouble() * 100.0 else null
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("ÚLTIMO DEPÓSITO", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp, modifier = Modifier.weight(1f))
+                Text("● REGISTRADO", color = Mint, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            }
+            Text("+ " + money(latest.amountCents), color = Mint, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+            Text(formatDate(latest.createdAt), color = Muted, fontSize = 11.sp)
+            Divider(color = Color(0xFF343D4D))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("AUMENTO SOBRE O SALDO ANTERIOR", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+                    Text(increase?.let { "+ " + String.format(Locale("pt", "BR"), "%.2f%%", it) } ?: "Primeiro depósito", color = White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("ANTES", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    Text(money(previousBalance), color = White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            Text("Percentual calculado comparando este depósito com o saldo acumulado antes dele.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
         }
     }
 }
@@ -407,34 +450,98 @@ private fun calendarDaysBetween(start: Long, end: Long): Long {
 
 @Composable
 private fun HistoryScreen(transactions: List<GoalTransaction>, onDelete: (Long) -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 22.dp)) {
+    var newestFirst by remember { mutableStateOf(true) }
+    val chronological = transactions.sortedWith(compareBy<GoalTransaction> { it.createdAt }.thenBy { it.id })
+    var runningBalance = 0L
+    val balanceAfter = chronological.associate { transaction ->
+        runningBalance = Math.addExact(runningBalance, transaction.amountCents)
+        transaction.id to runningBalance
+    }
+    val displayed = if (newestFirst) chronological.asReversed() else chronological
+
+    Column(modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 20.dp)) {
         Header("REGISTROS", "Histórico")
+        Spacer(Modifier.height(6.dp))
+        Text("Acompanhe cada depósito, quando foi feito e como o saldo evoluiu.", color = Muted, fontSize = 13.sp)
+        Spacer(Modifier.height(14.dp))
+
+        Card(colors = CardDefaults.cardColors(containerColor = PanelLight), shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("RESUMO DO HISTÓRICO", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(money(transactions.sumOf { it.amountCents }), color = White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("saldo acumulado", color = Muted, fontSize = 11.sp)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(transactions.size.toString(), color = Mint, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(if (transactions.size == 1) "depósito" else "depósitos", color = Muted, fontSize = 11.sp)
+                    }
+                }
+                val latest = transactions.maxByOrNull { it.createdAt }
+                if (latest != null) {
+                    Divider(color = Color(0xFF343D4D))
+                    Text("ÚLTIMO DEPÓSITO", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(formatDate(latest.createdAt), color = White, fontSize = 11.sp)
+                        Text("+ " + money(latest.amountCents), color = Mint, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("MOVIMENTAÇÕES", color = White, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.weight(1f))
+            FilterChip(
+                selected = newestFirst,
+                onClick = { newestFirst = true },
+                label = { Text("Recentes") },
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF30264B), selectedLabelColor = White)
+            )
+            Spacer(Modifier.width(6.dp))
+            FilterChip(
+                selected = !newestFirst,
+                onClick = { newestFirst = false },
+                label = { Text("Antigos") },
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF30264B), selectedLabelColor = White)
+            )
+        }
         Spacer(Modifier.height(8.dp))
-        Text(transactions.size.toString() + " lançamento(s) salvos neste aparelho.", color = Muted, fontSize = 13.sp)
-        Spacer(Modifier.height(15.dp))
-        if (transactions.isEmpty()) {
+
+        if (displayed.isEmpty()) {
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Ainda não há lançamentos", color = White, fontWeight = FontWeight.SemiBold)
-                    Text("Adicione o primeiro valor na aba RIORISE. Ele ficará salvo depois de fechar o aplicativo.", color = Muted, fontSize = 13.sp)
+                    Text("Ainda não há depósitos", color = White, fontWeight = FontWeight.SemiBold)
+                    Text("Adicione o primeiro valor na aba RIORISE. Ele ficará salvo neste aparelho.", color = Muted, fontSize = 13.sp, lineHeight = 18.sp)
                 }
             }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(transactions, key = { it.id }) { item ->
+            LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+                items(displayed, key = { it.id }) { item ->
                     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(17.dp)) {
-                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(38.dp).background(Color(0xFF263A37), CircleShape), contentAlignment = Alignment.Center) {
-                                Text("+", color = Mint, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(38.dp).background(Color(0xFF263A37), CircleShape), contentAlignment = Alignment.Center) {
+                                    Text("+", color = Mint, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Spacer(Modifier.width(11.dp))
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(item.note.ifBlank { "Depósito RIORISE" }, color = White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(formatDate(item.createdAt), color = Muted, fontSize = 10.sp)
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text("+ " + money(item.amountCents), color = Mint, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Text("DEPÓSITO", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                                }
                             }
-                            Spacer(Modifier.width(11.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(item.note.ifBlank { "Depósito RIORISE" }, color = White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(formatDate(item.createdAt), color = Muted, fontSize = 11.sp)
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text("+ " + money(item.amountCents), color = Mint, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                TextButton(onClick = { onDelete(item.id) }, contentPadding = PaddingValues(0.dp)) {
+                            Divider(color = Color(0xFF2D3543))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column {
+                                    Text("SALDO APÓS ESTE DEPÓSITO", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+                                    Text(money(balanceAfter[item.id] ?: 0L), color = White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                                TextButton(onClick = { onDelete(item.id) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
                                     Text("Excluir", color = Color(0xFFFF9999), fontSize = 11.sp)
                                 }
                             }
