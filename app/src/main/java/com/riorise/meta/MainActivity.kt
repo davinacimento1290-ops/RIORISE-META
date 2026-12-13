@@ -121,93 +121,138 @@ private fun RioriseApp(transactions: List<GoalTransaction>, goals: List<CustomGo
 
 @Composable
 private fun OverviewScreen(progress: ProgressCalculator.Progress, transactions: List<GoalTransaction>, modifier: Modifier = Modifier) {
-    val count = transactions.size
     val target = 36_000_000L
+    val dayTarget = ProgressCalculator.CENTS_PER_DAY
     val remaining = (target - progress.totalCents).coerceAtLeast(0L)
     val daysLeft = (90L - progress.completedDays).coerceAtLeast(0L)
     val percent = (progress.totalCents.toDouble() / target.toDouble()).coerceIn(0.0, 1.0).toFloat()
+    val currentDay = if (progress.completedDays >= 90L) 90L else progress.completedDays + 1L
+    val currentDayAmount = if (progress.completedDays >= 90L) dayTarget else progress.remainingCents
+    val currentDayPercent = (currentDayAmount.toDouble() / dayTarget.toDouble()).coerceIn(0.0, 1.0).toFloat()
+    val toNextDay = if (progress.completedDays >= 90L) 0L else (dayTarget - currentDayAmount).coerceAtLeast(0L)
+    val latest = transactions.maxByOrNull { it.createdAt }
     val recent = transactions.sortedByDescending { it.createdAt }.take(3)
+    val average = if (transactions.isNotEmpty()) progress.totalCents / transactions.size else 0L
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(13.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             Header("RIORISE META", "Visão geral")
-            Text("Seu progresso, organizado em um só lugar.", color = Muted, fontSize = 13.sp)
+            Text("Acompanhe seus depósitos, dias e evolução da meta.", color = Muted, fontSize = 12.sp)
         }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF171C27)), shape = RoundedCornerShape(25.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.fillMaxWidth().padding(19.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("OBJETIVO PRINCIPAL", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                            Text("R$ 360 mil", color = White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                            Text("Desafio de 90 dias", color = Muted, fontSize = 12.sp)
+                            Text("OBJETIVO PRINCIPAL", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+                            Text("R$ 360.000", color = White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("Plano de 90 dias • R$ 4.000 por dia", color = Muted, fontSize = 11.sp)
                         }
-                        Box(Modifier.size(54.dp).background(Color(0xFF263A37), CircleShape), contentAlignment = Alignment.Center) {
-                            Text("90", color = Mint, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                        Box(Modifier.size(58.dp).background(Color(0xFF263A37), CircleShape), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy((-2).dp)) {
+                                Text("\${(percent * 100).toInt()}%", color = Mint, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                                Text("TOTAL", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
-                    Text(money(progress.totalCents), color = White, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                    Text("valor acumulado", color = Muted, fontSize = 12.sp)
-                    Box(Modifier.fillMaxWidth().height(11.dp).background(Color(0xFF303747), CircleShape)) {
-                        Box(Modifier.fillMaxWidth(percent).height(11.dp).background(Mint, CircleShape))
+                    Text(money(progress.totalCents), color = White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    Text("TOTAL ACUMULADO", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                    Box(Modifier.fillMaxWidth().height(10.dp).background(Color(0xFF303747), CircleShape)) {
+                        Box(Modifier.fillMaxWidth(percent).height(10.dp).background(Mint, CircleShape))
                     }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${(percent * 100).toInt()}% concluído", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text("Meta: R$ 360.000", color = Muted, fontSize = 11.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("\${(percent * 100).toInt()}% da meta", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("Falta \${money(remaining)}", color = Muted, fontSize = 10.sp)
                     }
                     Divider(color = Color(0xFF343D4D))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column(Modifier.weight(1f)) {
-                            Text("DIAS CONCLUÍDOS", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
-                            Text("${progress.completedDays} / 90", color = White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                            Text("DIAS COMPLETOS", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+                            Text("\${progress.completedDays} / 90", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         }
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                            Text("DIAS RESTANTES", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
-                            Text(daysLeft.toString(), color = if (daysLeft == 0L) Mint else White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                            Text("DIAS RESTANTES", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+                            Text(daysLeft.toString(), color = if (daysLeft == 0L) Mint else White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    Text(
-                        if (remaining == 0L) "Objetivo alcançado. O progresso continua registrado."
-                        else "Faltam ${money(remaining)} para alcançar o objetivo. Cada R$ 4.000 acumulados completa 1 dia.",
-                        color = Muted, fontSize = 11.sp, lineHeight = 16.sp
-                    )
                 }
             }
         }
-        item { LatestDepositCard(transactions) }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MetricCard("TOTAL GUARDADO", money(progress.totalCents), Modifier.weight(1f))
-                MetricCard("FALTA PARA A META", money(remaining), Modifier.weight(1f))
-            }
-        }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("REGISTROS SALVOS", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                        Text("$count lançamento(s)", color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        Text("Armazenados neste aparelho", color = Muted, fontSize = 11.sp)
+            Card(colors = CardDefaults.cardColors(containerColor = PanelLight), shape = RoundedCornerShape(21.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(if (progress.completedDays >= 90L) "DESAFIO CONCLUÍDO" else "SEU DIA ATUAL", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                            Text(if (progress.completedDays >= 90L) "90 dias completos" else "DIA $currentDay DE 90", color = White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                        Box(Modifier.size(46.dp).background(Color(0xFF263A37), CircleShape), contentAlignment = Alignment.Center) {
+                            Text(if (progress.completedDays >= 90L) "✓" else currentDay.toString(), color = Mint, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                        }
                     }
-                    Text("◈", color = Purple, fontSize = 27.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Progresso deste dia", color = Muted, fontSize = 11.sp)
+                        Text("\${(currentDayPercent * 100).toInt()}%", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Box(Modifier.fillMaxWidth().height(9.dp).background(Color(0xFF303747), CircleShape)) {
+                        Box(Modifier.fillMaxWidth(currentDayPercent).height(9.dp).background(Purple, CircleShape))
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("JÁ ACUMULOU NESTE DIA", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                            Text(money(currentDayAmount), color = White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                            Text(if (progress.completedDays >= 90L) "META DIÁRIA" else "FALTA PARA O PRÓXIMO DIA", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                            Text(if (progress.completedDays >= 90L) "Concluída" else money(toNextDay), color = Mint, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Text("Cada R$ 4.000 acumulados completam um dia. O dia atual é calculado pelo total depositado, não pela data do calendário.", color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
                 }
             }
         }
-        item { Text("MOVIMENTAÇÕES RECENTES", color = White, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp) }
+        item {
+            Text("RESUMO DA CONTA", color = White, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                MetricCard("TOTAL GUARDADO", money(progress.totalCents), Modifier.weight(1f))
+                MetricCard("FALTA PARA R$ 360 MIL", money(remaining), Modifier.weight(1f))
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                MetricCard("DEPÓSITOS", transactions.size.toString(), Modifier.weight(1f))
+                MetricCard("MÉDIA POR DEPÓSITO", money(average), Modifier.weight(1f))
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("ÚLTIMA MOVIMENTAÇÃO", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp)
+                        Text(latest?.let { money(it.amountCents) } ?: "Nenhum depósito", color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text(latest?.let { formatDate(it.createdAt) } ?: "Seu primeiro depósito aparecerá aqui.", color = Muted, fontSize = 10.sp)
+                    }
+                    Box(Modifier.size(38.dp).background(Color(0xFF263A37), CircleShape), contentAlignment = Alignment.Center) {
+                        Text("↗", color = Mint, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        item { Text("DEPÓSITOS RECENTES", color = White, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp) }
         if (recent.isEmpty()) {
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
-                    Text("Seus depósitos aparecerão aqui.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+                    Text("Seus depósitos aparecerão aqui assim que forem registrados.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
                 }
             }
         } else {
             items(recent, key = { it.id }) { transaction ->
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(34.dp).background(Color(0xFF263A37), CircleShape), contentAlignment = Alignment.Center) {
                             Text("+", color = Mint, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         }
@@ -216,8 +261,8 @@ private fun OverviewScreen(progress: ProgressCalculator.Progress, transactions: 
                             Text(transaction.note.ifBlank { "Depósito RIORISE" }, color = White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(formatDate(transaction.createdAt), color = Muted, fontSize = 10.sp)
                         }
-                        Spacer(Modifier.width(8.dp))
-                        Text("+ ${money(transaction.amountCents)}", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Spacer(Modifier.width(7.dp))
+                        Text("+ \${money(transaction.amountCents)}", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
                 }
             }
