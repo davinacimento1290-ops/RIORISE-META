@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -13,7 +15,7 @@ val hasReleaseSigning = listOf(signingStoreBase64, signingStorePassword, signing
 
 if (hasReleaseSigning) {
     signingStoreFile.parentFile.mkdirs()
-    signingStoreFile.writeBytes(java.util.Base64.getDecoder().decode(signingStoreBase64))
+    signingStoreFile.writeBytes(Base64.getDecoder().decode(signingStoreBase64))
 }
 
 android {
