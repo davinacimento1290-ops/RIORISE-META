@@ -162,7 +162,7 @@ private fun OverviewScreen(progress: ProgressCalculator.Progress, transactions: 
                         }
                         Box(Modifier.size(58.dp).background(Color(0xFF263A37), CircleShape), contentAlignment = Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy((-2).dp)) {
-                                Text("\${(percent * 100).toInt()}%", color = Mint, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                                Text("${(percent * 100).toInt()}%", color = Mint, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
                                 Text("TOTAL", color = Muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
                             }
                         }
@@ -173,8 +173,8 @@ private fun OverviewScreen(progress: ProgressCalculator.Progress, transactions: 
                         Box(Modifier.fillMaxWidth(percent).height(10.dp).background(Mint, CircleShape))
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("\${(percent * 100).toInt()}% da meta", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Text("Falta \${money(remaining)}", color = Muted, fontSize = 10.sp)
+                        Text("${(percent * 100).toInt()}% da meta", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("Falta ${money(remaining)}", color = Muted, fontSize = 10.sp)
                     }
                     Divider(color = Color(0xFF343D4D))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -204,7 +204,7 @@ private fun OverviewScreen(progress: ProgressCalculator.Progress, transactions: 
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Progresso deste dia", color = Muted, fontSize = 11.sp)
-                        Text("\${(currentDayPercent * 100).toInt()}%", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("${(currentDayPercent * 100).toInt()}%", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                     Box(Modifier.fillMaxWidth().height(9.dp).background(Color(0xFF303747), CircleShape)) {
                         Box(Modifier.fillMaxWidth(currentDayPercent).height(9.dp).background(Purple, CircleShape))
@@ -270,7 +270,7 @@ private fun OverviewScreen(progress: ProgressCalculator.Progress, transactions: 
                             Text(formatDate(transaction.createdAt), color = Muted, fontSize = 10.sp)
                         }
                         Spacer(Modifier.width(7.dp))
-                        Text("+ \${money(transaction.amountCents)}", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        Text("+ ${money(transaction.amountCents)}", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
                 }
             }
