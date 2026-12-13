@@ -15,10 +15,10 @@ Aplicativo Android nativo para acompanhar metas financeiras.
 - Jetpack Compose + Material 3
 - Persistência local no aparelho
 - Testes unitários JUnit
-- GitHub Actions para testes e geração do APK de debug
+- GitHub Actions para testes e geração dos APKs
 
 ## Dados
 Os lançamentos são guardados localmente no dispositivo. Esta versão não envia dados financeiros para servidores.
 
 ## Build
-O workflow **Android CI** executa os testes, compila o APK e publica o arquivo como artefato da execução no GitHub Actions.
+O workflow **Android CI** executa os testes e, quando os quatro secrets de assinatura estão configurados no GitHub, gera e publica o APK release assinado. Sem os secrets, publica somente o APK de debug.
