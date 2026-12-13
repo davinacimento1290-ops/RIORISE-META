@@ -115,7 +115,7 @@ private fun RioriseApp(transactions: List<GoalTransaction>, goals: List<CustomGo
         ) { inset ->
             when (tab) {
                 0 -> OverviewScreen(progress, transactions, goalStartAt, Modifier.padding(inset))
-                1 -> RioriseScreen(progress, onAdd, onSecret = { tab = 5 }, modifier = Modifier.padding(inset))
+                1 -> RioriseScreen(progress, transactions, onAdd, onSecret = { tab = 5 }, modifier = Modifier.padding(inset))
                 2 -> GoalsScreen(goals, onCreateGoal, onMoveGoal, onDeleteGoal, Modifier.padding(inset))
                 3 -> CareerScreen(transactions, Modifier.padding(inset))
                 4 -> HistoryScreen(transactions, onDelete, onExportBackup, onImportBackup, backupMessage, Modifier.padding(inset))
@@ -318,7 +318,7 @@ private fun LatestDepositCard(transactions: List<GoalTransaction>) {
 }
 
 @Composable
-private fun RioriseScreen(progress: ProgressCalculator.Progress, onAdd: (Long, String) -> Unit, onSecret: () -> Unit, modifier: Modifier = Modifier) {
+private fun RioriseScreen(progress: ProgressCalculator.Progress, transactions: List<GoalTransaction>, onAdd: (Long, String) -> Unit, onSecret: () -> Unit, modifier: Modifier = Modifier) {
     var amount by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -355,9 +355,13 @@ private fun RioriseScreen(progress: ProgressCalculator.Progress, onAdd: (Long, S
         }
         Card(colors = CardDefaults.cardColors(containerColor = PanelLight), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("PRÓXIMO DIA", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                Text(money(ProgressCalculator.CENTS_PER_DAY - progress.remainingCents), color = Mint, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                Text("faltam para completar mais um dia", color = Muted, fontSize = 12.sp)
+                val todayTotal = transactions.filter {
+                    java.time.Instant.ofEpochMilli(it.createdAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == java.time.LocalDate.now()
+                }.sumOf { it.amountCents }
+                val todayRemaining = (ProgressCalculator.CENTS_PER_DAY - todayTotal).coerceAtLeast(0L)
+                Text("META DE HOJE", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                Text(if (todayRemaining == 0L) "R$ 4.000 atingidos" else money(todayRemaining), color = Mint, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text(if (todayRemaining == 0L) "meta diária concluída; o contador segue pelo calendário" else "faltam para alcançar R$ 4.000 hoje", color = Muted, fontSize = 12.sp)
             }
         }
     }
