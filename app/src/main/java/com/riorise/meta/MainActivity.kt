@@ -17,6 +17,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -492,12 +494,42 @@ private fun HistoryScreen(transactions: List<GoalTransaction>, onDelete: (Long) 
         transaction.id to runningBalance
     }
     val displayed = if (newestFirst) chronological.asReversed() else chronological
+    val clipboard = LocalClipboardManager.current
+    val totalCents = chronological.sumOf { it.amountCents }
+    val exportHistory = buildString {
+        appendLine("RIORISE META — HISTÓRICO")
+        appendLine("Gerado em: " + formatDate(System.currentTimeMillis()))
+        appendLine("Total acumulado: " + money(totalCents))
+        appendLine("Quantidade de depósitos: " + chronological.size)
+        appendLine()
+        appendLine("DEPÓSITOS (ordem cronológica)")
+        var balance = 0L
+        chronological.forEachIndexed { index, transaction ->
+            balance = Math.addExact(balance, transaction.amountCents)
+            appendLine("${index + 1}. ${formatDate(transaction.createdAt)}")
+            appendLine("   Valor: ${money(transaction.amountCents)}")
+            if (transaction.note.isNotBlank()) appendLine("   Descrição: ${transaction.note}")
+            appendLine("   Saldo após depósito: ${money(balance)}")
+            appendLine()
+        }
+        appendLine("Saldo final: " + money(balance))
+    }
 
     Column(modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 20.dp)) {
         Header("REGISTROS", "Histórico")
         Spacer(Modifier.height(6.dp))
         Text("Acompanhe cada depósito, quando foi feito e como o saldo evoluiu.", color = Muted, fontSize = 13.sp)
         Spacer(Modifier.height(14.dp))
+
+        Button(
+            onClick = { clipboard.setText(AnnotatedString(exportHistory)) },
+            enabled = chronological.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Purple, contentColor = Color.White)
+        ) {
+            Text("▣  Copiar histórico organizado", fontWeight = FontWeight.Bold)
+        }
 
         Card(colors = CardDefaults.cardColors(containerColor = PanelLight), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
