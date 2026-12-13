@@ -3,6 +3,19 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val signingStoreFile = layout.buildDirectory.file("riorise-upload.jks").get().asFile
+val signingStoreBase64 = System.getenv("RIORISE_KEYSTORE_BASE64")
+val signingStorePassword = System.getenv("RIORISE_STORE_PASSWORD")
+val signingKeyAlias = System.getenv("RIORISE_KEY_ALIAS")
+val signingKeyPassword = System.getenv("RIORISE_KEY_PASSWORD")
+val hasReleaseSigning = listOf(signingStoreBase64, signingStorePassword, signingKeyAlias, signingKeyPassword).all { !it.isNullOrBlank() }
+
+if (hasReleaseSigning) {
+    signingStoreFile.parentFile.mkdirs()
+    signingStoreFile.writeBytes(java.util.Base64.getDecoder().decode(signingStoreBase64))
+}
+
 android {
     namespace = "com.riorise.meta"
     compileSdk = 36
@@ -14,6 +27,24 @@ android {
         versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = signingStoreFile
+                storePassword = signingStorePassword
+                keyAlias = signingKeyAlias
+                keyPassword = signingKeyPassword
+            }
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -22,6 +53,7 @@ android {
     kotlinOptions { jvmTarget = "17" }
     packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
 }
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2025.12.00")
     implementation(composeBom)
