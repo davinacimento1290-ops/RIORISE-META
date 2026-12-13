@@ -36,6 +36,64 @@ class GoalStore(context: Context) {
         return updated
     }
 
+    fun exportBackupJson(): String {
+        val transactions = JSONArray()
+        loadTransactions().forEach { t ->
+            transactions.put(JSONObject().put("id", t.id).put("amountCents", t.amountCents).put("note", t.note).put("createdAt", t.createdAt))
+        }
+        val goals = JSONArray()
+        loadCustomGoals().forEach { g ->
+            goals.put(JSONObject().put("id", g.id).put("name", g.name).put("targetCents", g.targetCents)
+                .put("durationMillis", g.durationMillis).put("createdAt", g.createdAt).put("balanceCents", g.balanceCents))
+        }
+        return JSONObject().put("format", "RIORISE_BACKUP").put("formatVersion", 1)
+            .put("exportedAt", System.currentTimeMillis()).put("transactions", transactions).put("customGoals", goals).toString(2)
+    }
+
+    @Synchronized
+    fun importBackupJson(json: String): Pair<List<GoalTransaction>, List<CustomGoal>> {
+        require(json.length <= 5_000_000) { "Arquivo de backup muito grande." }
+        val root = JSONObject(json)
+        require(root.optString("format") == "RIORISE_BACKUP" && root.optInt("formatVersion") == 1) {
+            "Esse arquivo não é um backup RIORISE compatível."
+        }
+        val transactionArray = root.optJSONArray("transactions") ?: JSONArray()
+        val goalArray = root.optJSONArray("customGoals") ?: JSONArray()
+        require(transactionArray.length() <= 20000 && goalArray.length() <= 2000) { "Backup excede o limite permitido." }
+
+        val importedTransactions = buildList {
+            for (i in 0 until transactionArray.length()) {
+                val o = transactionArray.optJSONObject(i) ?: error("Depósito inválido no backup.")
+                val amount = o.getLong("amountCents")
+                val id = o.getLong("id")
+                val createdAt = o.getLong("createdAt")
+                require(id > 0L && amount > 0L && createdAt > 0L) { "Há um depósito com dados inválidos." }
+                add(GoalTransaction(id, amount, o.optString("note").take(80), createdAt))
+            }
+        }
+        val importedGoals = buildList {
+            for (i in 0 until goalArray.length()) {
+                val o = goalArray.optJSONObject(i) ?: error("Meta inválida no backup.")
+                val id = o.getLong("id")
+                val target = o.getLong("targetCents")
+                val duration = o.getLong("durationMillis")
+                val createdAt = o.getLong("createdAt")
+                val balance = o.getLong("balanceCents")
+                val name = o.getString("name").trim()
+                require(id > 0L && target > 0L && duration > 0L && createdAt > 0L && balance >= 0L && name.isNotBlank() && name.length <= 50) {
+                    "Há uma meta com dados inválidos."
+                }
+                add(CustomGoal(id, name, target, duration, createdAt, balance))
+            }
+        }
+
+        val mergedTransactions = (loadTransactions() + importedTransactions).distinctBy { it.id }.sortedByDescending { it.createdAt }
+        val mergedGoals = (loadCustomGoals() + importedGoals).distinctBy { it.id }.sortedByDescending { it.createdAt }
+        save(mergedTransactions)
+        saveGoals(mergedGoals)
+        return mergedTransactions to mergedGoals
+    }
+
     private fun save(items: List<GoalTransaction>) {
         val array = JSONArray()
         items.forEach { t ->
