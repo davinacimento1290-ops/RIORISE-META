@@ -12,8 +12,10 @@ class GoalStore(context: Context) {
     @Synchronized
     fun ensureScreenshotHistory(): List<GoalTransaction> {
         val existing = loadTransactions()
+        if (prefs.getBoolean(SCREENSHOT_HISTORY_SEEDED, false)) return existing
         if (existing.isNotEmpty()) {
             if (loadGoalStartAt() == null) saveGoalStartAt(existing.minOf { it.createdAt })
+            check(prefs.edit().putBoolean(SCREENSHOT_HISTORY_SEEDED, true).commit())
             return existing
         }
         fun timestamp(day: Int, hour: Int, minute: Int): Long =
@@ -26,6 +28,7 @@ class GoalStore(context: Context) {
         )
         save(imported)
         saveGoalStartAt(imported.minOf { it.createdAt })
+        check(prefs.edit().putBoolean(SCREENSHOT_HISTORY_SEEDED, true).commit())
         return imported.sortedByDescending { it.createdAt }
     }
 
@@ -201,5 +204,6 @@ class GoalStore(context: Context) {
         private const val KEY = "transactions"
         private const val GOALS_KEY = "custom_goals"
         private const val START_AT_KEY = "goal_start_at"
+        private const val SCREENSHOT_HISTORY_SEEDED = "screenshot_history_seeded"
     }
 }
