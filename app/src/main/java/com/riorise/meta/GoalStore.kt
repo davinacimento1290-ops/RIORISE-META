@@ -3,9 +3,45 @@ package com.riorise.meta
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 class GoalStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("riorise_local_data", Context.MODE_PRIVATE)
+
+    @Synchronized
+    fun ensureScreenshotHistory(): List<GoalTransaction> {
+        val existing = loadTransactions()
+        if (existing.isNotEmpty()) {
+            if (loadGoalStartAt() == null) saveGoalStartAt(existing.minOf { it.createdAt })
+            return existing
+        }
+        fun timestamp(day: Int, hour: Int, minute: Int): Long =
+            LocalDateTime.of(2026, 12, day, hour, minute).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val imported = listOf(
+            GoalTransaction(timestamp(12, 10, 1), 1_002_200L, "meta", timestamp(12, 10, 1)),
+            GoalTransaction(timestamp(12, 12, 12), 618_000L, "trabalho caminhoneiros honesto kk", timestamp(12, 12, 12)),
+            GoalTransaction(timestamp(12, 12, 17), 400_000L, "trabalho caminhoneiros honesto", timestamp(12, 12, 17)),
+            GoalTransaction(timestamp(13, 12, 25), 500_000L, "trabalho sem vip e 2x", timestamp(13, 12, 25))
+        )
+        save(imported)
+        saveGoalStartAt(imported.minOf { it.createdAt })
+        return imported.sortedByDescending { it.createdAt }
+    }
+
+    fun loadGoalStartAt(): Long? {
+        val stored = prefs.getLong(START_AT_KEY, 0L)
+        if (stored > 0L) return stored
+        val first = loadTransactions().minOfOrNull { it.createdAt } ?: return null
+        saveGoalStartAt(first)
+        return first
+    }
+
+    private fun saveGoalStartAt(timestamp: Long) {
+        check(prefs.edit().putLong(START_AT_KEY, timestamp).commit()) {
+            "Não foi possível salvar a data de início da meta."
+        }
+    }
 
     fun loadTransactions(): List<GoalTransaction> {
         return try {
@@ -26,6 +62,7 @@ class GoalStore(context: Context) {
         val now = System.currentTimeMillis()
         updated.add(GoalTransaction(now, amountCents, note.trim().take(80), now))
         save(updated)
+        if (prefs.getLong(START_AT_KEY, 0L) <= 0L) saveGoalStartAt(now)
         return updated.sortedByDescending { it.createdAt }
     }
 
@@ -47,7 +84,8 @@ class GoalStore(context: Context) {
                 .put("durationMillis", g.durationMillis).put("createdAt", g.createdAt).put("balanceCents", g.balanceCents))
         }
         return JSONObject().put("format", "RIORISE_BACKUP").put("formatVersion", 1)
-            .put("exportedAt", System.currentTimeMillis()).put("transactions", transactions).put("customGoals", goals).toString(2)
+            .put("exportedAt", System.currentTimeMillis()).put("goalStartAt", loadGoalStartAt() ?: 0L)
+            .put("transactions", transactions).put("customGoals", goals).toString(2)
     }
 
     @Synchronized
@@ -91,6 +129,12 @@ class GoalStore(context: Context) {
         val mergedGoals = (loadCustomGoals() + importedGoals).distinctBy { it.id }.sortedByDescending { it.createdAt }
         save(mergedTransactions)
         saveGoals(mergedGoals)
+        if (prefs.getLong(START_AT_KEY, 0L) <= 0L) {
+            val backupStart = root.optLong("goalStartAt", 0L)
+            val firstTransaction = mergedTransactions.minOfOrNull { it.createdAt } ?: 0L
+            val start = backupStart.takeIf { it > 0L } ?: firstTransaction
+            if (start > 0L) saveGoalStartAt(start)
+        }
         return mergedTransactions to mergedGoals
     }
 
@@ -153,5 +197,9 @@ class GoalStore(context: Context) {
         }
     }
 
-    companion object { private const val KEY = "transactions"; private const val GOALS_KEY = "custom_goals" }
+    companion object {
+        private const val KEY = "transactions"
+        private const val GOALS_KEY = "custom_goals"
+        private const val START_AT_KEY = "goal_start_at"
+    }
 }
